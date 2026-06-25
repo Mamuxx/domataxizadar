@@ -1,0 +1,431 @@
+<!-- Doma Taxi · Dispositions-Konsole · v1
+     Interne Verwaltung: Nutzerrollen (Fahrer/Disponent) und Fahrzeuge (has_ramp).
+     Erfordert Disponenten-Rolle. Erster Disponent wird per SQL gesetzt (Anleitung in der App). -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08505C">
+<title>Doma Taxi · Disposition</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+
+<style>
+  :root{
+    --paper:#FBF7F0; --surface:#FFFFFF; --ink:#15243B; --ink-soft:#48566B;
+    --teal:#08505C; --coral:#E8622C; --coral-tint:#FCEDE4; --line:#E4DCCD;
+    --good:#1F7A4D; --good-tint:#E5F1EA; --warn:#B23A1E; --warn-tint:#FBE7E1; --focus:#0B79D0;
+    --r:16px; --tap:52px; --scale:1;
+  }
+  *{box-sizing:border-box}
+  html{font-size:calc(17px * var(--scale))}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Atkinson Hyperlegible",system-ui,sans-serif;line-height:1.45}
+  .wrap{max-width:560px;margin:0 auto;padding:0 16px 48px}
+  button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:4px solid var(--focus);outline-offset:2px;border-radius:8px}
+
+  header{position:sticky;top:0;z-index:20;background:var(--paper);border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;max-width:560px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;margin-right:auto}
+  .brand .role{display:block;font-size:.76rem;color:var(--ink-soft);font-weight:400;margin-top:-2px}
+  .mark{width:30px;height:30px;flex:0 0 auto}
+  .ghost{min-height:44px;padding:0 12px;border:2px solid var(--line);background:var(--surface);
+    color:var(--ink);border-radius:10px;font:inherit;font-weight:700;cursor:pointer}
+
+  h2.sec{font-size:1.2rem;margin:26px 0 12px}
+  .card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:12px}
+  .row{display:flex;align-items:center;gap:12px}
+  .row .grow{flex:1;min-width:0}
+  .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis}
+  .muted{color:var(--ink-soft);font-size:.85rem;word-break:break-all}
+
+  .badge{display:inline-block;font-size:.78rem;font-weight:700;padding:3px 10px;border-radius:999px}
+  .b-rider{background:var(--line);color:var(--ink)}
+  .b-driver{background:var(--good-tint);color:var(--good)}
+  .b-dispatch{background:var(--coral-tint);color:var(--coral)}
+
+  .actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+  .actions button{min-height:44px;padding:0 14px;border-radius:10px;font:inherit;font-weight:700;cursor:pointer;
+    border:2px solid var(--line);background:var(--surface);color:var(--ink)}
+  .actions button[aria-current="true"]{background:var(--teal);border-color:var(--teal);color:#fff}
+
+  .ramp{display:inline-flex;align-items:center;gap:6px;font-weight:700;font-size:.85rem;padding:5px 11px;border-radius:999px}
+  .ramp.yes{background:var(--good-tint);color:var(--good)} .ramp.no{background:var(--warn-tint);color:var(--warn)}
+
+  .toggle{width:62px;height:36px;border-radius:999px;border:2px solid var(--line);background:#E9E2D4;
+    position:relative;cursor:pointer;flex:0 0 auto}
+  .toggle::after{content:"";position:absolute;top:3px;left:3px;width:26px;height:26px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:left .15s}
+  .toggle[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
+  .toggle[aria-pressed="true"]::after{left:29px}
+  .tlabel{font-size:.8rem;color:var(--ink-soft)}
+
+  .field{margin-bottom:10px}
+  .field label{display:block;font-weight:700;margin-bottom:6px;font-size:.9rem}
+  .field input,.field select{width:100%;min-height:var(--tap);padding:0 12px;border:2px solid var(--line);
+    border-radius:10px;font:inherit;font-size:1.05rem;color:var(--ink);background:var(--surface)}
+  .primary{width:100%;min-height:var(--tap);background:var(--teal);color:#fff;border:0;border-radius:12px;
+    font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;margin-top:6px}
+  .primary:disabled{background:#A9B4B7}
+
+  .lead{font-size:1.5rem;font-weight:700;margin:14px 0 4px}
+  .hint{color:var(--ink-soft);margin:0 0 16px}
+  .err{background:var(--coral-tint);color:var(--warn);font-weight:700;border-radius:10px;padding:12px 14px;margin-bottom:12px}
+  .switch{background:none;border:0;color:var(--teal);font:inherit;font-weight:700;text-decoration:underline;cursor:pointer;padding:8px 0;min-height:44px}
+  .code-block{background:#0f1b2d;color:#d7e3f0;border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;
+    font-size:.82rem;white-space:pre-wrap;word-break:break-all;margin:10px 0}
+  .signout{display:block;width:100%;text-align:center;background:none;border:0;color:var(--ink-soft);
+    text-decoration:underline;font:inherit;cursor:pointer;padding:20px 0 4px;min-height:48px}
+  .empty{color:var(--ink-soft);text-align:center;padding:22px}
+  .livemap{height:300px;border-radius:var(--r);border:1px solid var(--line);overflow:hidden;z-index:0;background:#F4EEE2;margin-bottom:8px}
+  .livemap .leaflet-control-attribution{font-size:.62rem}
+  .marker-dot{width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);background:#1F7A4D}
+  .hidden{display:none !important}
+</style>
+
+<header>
+  <div class="bar">
+    <span class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="19" fill="#08505C"/>
+        <path d="M20 9 L31 19 H27 V31 H23 V24 H17 V31 H13 V19 H9 Z" fill="#FBF7F0"/>
+        <circle cx="20" cy="20" r="19" fill="none" stroke="#E8622C" stroke-width="2"/>
+      </svg>
+      <span>Doma Taxi<span class="role">Disposition</span></span>
+    </span>
+    <button class="ghost" id="langBtn">HR</button>
+  </div>
+</header>
+
+<!-- ===== Login ===== -->
+<main class="wrap" id="authView">
+  <h1 class="lead" id="auLead">Prijava</h1>
+  <p class="hint" id="auHint">Prijava za osoblje.</p>
+  <div class="err hidden" id="auErr"></div>
+  <div id="auRequest">
+    <div class="field" id="auPhoneField">
+      <label for="auPhone" id="auPhoneLbl">Broj telefona</label>
+      <input id="auPhone" type="tel" inputmode="tel" placeholder="+385 …">
+    </div>
+    <div class="field hidden" id="auEmailField">
+      <label for="auEmail" id="auEmailLbl">E-mail</label>
+      <input id="auEmail" type="email" inputmode="email" placeholder="osoblje@doma.hr">
+    </div>
+    <button class="primary" id="auSendBtn">Pošalji kod</button>
+    <button class="switch" id="auSwitch">Umjesto toga e-mail</button>
+  </div>
+  <div id="auVerify" class="hidden">
+    <div class="field">
+      <label for="auCode" id="auCodeLbl">6-znamenkasti kod</label>
+      <input id="auCode" type="text" inputmode="numeric" maxlength="6" placeholder="000000">
+      <p class="muted" id="auSentTo"></p>
+    </div>
+    <button class="primary" id="auVerifyBtn">Prijavi se</button>
+    <button class="switch" id="auResend">Pošalji ponovno</button>
+    <button class="switch" id="auBack">Natrag</button>
+  </div>
+  <button class="switch" id="auGuest" style="display:block;text-align:center;width:100%">Test kao gost</button>
+</main>
+
+<!-- ===== Nicht-Disponent: Bootstrap ===== -->
+<main class="wrap hidden" id="bootstrapView">
+  <h1 class="lead" id="bsLead">Još niste disponent</h1>
+  <p class="hint" id="bsHint">Postavite svoj nalog kao disponenta jednom u Supabase SQL editoru:</p>
+  <div class="code-block" id="bsSql"></div>
+  <p class="muted" id="bsAfter">Nakon toga ponovno učitajte stranicu.</p>
+  <button class="signout" id="bsSignOut">Odjava</button>
+</main>
+
+<!-- ===== Konsole ===== -->
+<main class="wrap hidden" id="consoleView">
+  <h2 class="sec" id="liveSec">Live-Karte</h2>
+  <div id="liveMap" class="livemap"></div>
+  <p class="muted" id="liveEmpty"></p>
+
+  <h2 class="sec" id="usersSec">Nutzer & Rollen</h2>
+  <div id="usersList"></div>
+
+  <h2 class="sec" id="vehSec">Fahrzeuge</h2>
+  <div id="vehList"></div>
+
+  <div class="card">
+    <div class="nm" id="addVehTitle" style="margin-bottom:10px">Fahrzeug hinzufügen</div>
+    <div class="field">
+      <label for="nvDriver" id="nvDriverLbl">Fahrer</label>
+      <select id="nvDriver"></select>
+    </div>
+    <div class="field">
+      <label for="nvName" id="nvNameLbl">Modell</label>
+      <input id="nvName" type="text" placeholder="Mercedes Vito">
+    </div>
+    <div class="field">
+      <label for="nvPlate" id="nvPlateLbl">Kennzeichen</label>
+      <input id="nvPlate" type="text" placeholder="ZD 123-AB">
+    </div>
+    <div class="row" style="margin:10px 0">
+      <span class="tlabel grow" id="nvRampLbl">Mit Rampe (rollstuhlgerecht)</span>
+      <button class="toggle" id="nvRamp" role="switch" aria-pressed="true" aria-label="Rampe"></button>
+    </div>
+    <button class="primary" id="nvAdd">Hinzufügen</button>
+  </div>
+
+  <button class="signout" id="signOutBtn">Abmelden</button>
+</main>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+const SUPABASE_URL="https://gvypcfticxfuccvqyjrs.supabase.co";
+const SUPABASE_KEY="sb_publishable_mGO4kJT8dqNOcYfbtrhxPQ_X1v2zGYS";
+const _mem={};
+const safeStorage={
+  getItem:k=>{try{return localStorage.getItem(k);}catch{return k in _mem?_mem[k]:null;}},
+  setItem:(k,v)=>{try{localStorage.setItem(k,v);}catch{_mem[k]=v;}},
+  removeItem:k=>{try{localStorage.removeItem(k);}catch{delete _mem[k];}}
+};
+const sb=createClient(SUPABASE_URL,SUPABASE_KEY,{auth:{persistSession:true,autoRefreshToken:true,storage:safeStorage}});
+
+/* ---- i18n (kompakt) ---- */
+const L={
+  hr:{ role:"Disposition", lead:"Prijava", hint:"Prijava za osoblje.",
+    phoneLbl:"Broj telefona", emailLbl:"E-mail", send:"Pošalji kod", toEmail:"Umjesto toga e-mail", toPhone:"Umjesto toga telefon",
+    codeLbl:"6-znamenkasti kod", verify:"Prijavi se", resend:"Pošalji ponovno", back:"Natrag", guest:"Test kao gost",
+    sentTo:c=>`Kod poslan na ${c}`, errSend:"Slanje nije uspjelo.", errVerify:"Pogrešan kod.", smsHint:"SMS nije postavljen, koristite e-mail.",
+    bsLead:"Još niste disponent", bsHint:"Postavite svoj nalog kao disponenta jednom u Supabase SQL editoru:", bsAfter:"Nakon toga ponovno učitajte stranicu.",
+    liveSec:"Karta uživo", liveEmpty:"Trenutno nema aktivnih vožnji.",
+    st:{accepted:"Prihvaćeno",en_route:"Na putu",arrived:"Stigao",in_progress:"Vožnja"},
+    usersSec:"Korisnici i uloge", vehSec:"Vozila", addVeh:"Dodaj vozilo",
+    driverLbl:"Vozač", nameLbl:"Model", plateLbl:"Registracija", rampLbl:"S rampom (za invalidska kolica)", add:"Dodaj",
+    rRider:"Fahrgast", rDriver:"Vozač", rDispatch:"Disponent",
+    makeDriver:"Vozač", makeDispatch:"Disponent", makeRider:"Fahrgast",
+    rampYes:"Rampa", rampNo:"Bez rampe", active:"Aktivno", noVeh:"Još nema vozila.", noDrivers:"Nema vozača – prvo postavite nekoga kao vozača.",
+    signout:"Odjava", del:"Obriši" },
+  de:{ role:"Disposition", lead:"Anmelden", hint:"Anmeldung für Personal.",
+    phoneLbl:"Telefonnummer", emailLbl:"E-Mail", send:"Code senden", toEmail:"Stattdessen E-Mail", toPhone:"Stattdessen Telefon",
+    codeLbl:"6-stelliger Code", verify:"Anmelden", resend:"Erneut senden", back:"Zurück", guest:"Als Gast testen",
+    sentTo:c=>`Code gesendet an ${c}`, errSend:"Senden fehlgeschlagen.", errVerify:"Falscher Code.", smsHint:"SMS nicht eingerichtet, bitte E-Mail.",
+    bsLead:"Sie sind noch kein Disponent", bsHint:"Setzen Sie Ihr Konto einmalig als Disponent im Supabase SQL Editor:", bsAfter:"Danach die Seite neu laden.",
+    liveSec:"Live-Karte", liveEmpty:"Aktuell keine aktiven Fahrten.",
+    st:{accepted:"Angenommen",en_route:"Unterwegs",arrived:"Angekommen",in_progress:"Fahrt läuft"},
+    usersSec:"Nutzer & Rollen", vehSec:"Fahrzeuge", addVeh:"Fahrzeug hinzufügen",
+    driverLbl:"Fahrer", nameLbl:"Modell", plateLbl:"Kennzeichen", rampLbl:"Mit Rampe (rollstuhlgerecht)", add:"Hinzufügen",
+    rRider:"Fahrgast", rDriver:"Fahrer", rDispatch:"Disponent",
+    makeDriver:"Fahrer", makeDispatch:"Disponent", makeRider:"Fahrgast",
+    rampYes:"Rampe", rampNo:"Keine Rampe", active:"Aktiv", noVeh:"Noch keine Fahrzeuge.", noDrivers:"Keine Fahrer – erst jemanden zum Fahrer machen.",
+    signout:"Abmelden", del:"Löschen" },
+  en:{ role:"Dispatch", lead:"Sign in", hint:"Staff sign-in.",
+    phoneLbl:"Phone number", emailLbl:"Email", send:"Send code", toEmail:"Use email instead", toPhone:"Use phone instead",
+    codeLbl:"6-digit code", verify:"Sign in", resend:"Resend", back:"Back", guest:"Test as guest",
+    sentTo:c=>`Code sent to ${c}`, errSend:"Could not send.", errVerify:"Wrong code.", smsHint:"SMS not set up, use email.",
+    bsLead:"You're not a dispatcher yet", bsHint:"Set your account as dispatcher once in the Supabase SQL editor:", bsAfter:"Then reload the page.",
+    liveSec:"Live map", liveEmpty:"No active rides right now.",
+    st:{accepted:"Accepted",en_route:"En route",arrived:"Arrived",in_progress:"In progress"},
+    usersSec:"Users & roles", vehSec:"Vehicles", addVeh:"Add vehicle",
+    driverLbl:"Driver", nameLbl:"Model", plateLbl:"Plate", rampLbl:"With ramp (wheelchair-accessible)", add:"Add",
+    rRider:"Rider", rDriver:"Driver", rDispatch:"Dispatcher",
+    makeDriver:"Driver", makeDispatch:"Dispatcher", makeRider:"Rider",
+    rampYes:"Ramp", rampNo:"No ramp", active:"Active", noVeh:"No vehicles yet.", noDrivers:"No drivers – make someone a driver first.",
+    signout:"Sign out", del:"Delete" }
+};
+let lang="de";
+let authMethod="phone", authContact="", userId=null, myRole=null;
+let newRamp=true;
+let liveMap=null, liveMarkers={}, liveChannel=null;
+const LF = window.L;   // Leaflet (nicht mit dem Sprach-Objekt L verwechseln)
+const $=id=>document.getElementById(id);
+
+/* ---- Sprache ---- */
+$("langBtn").onclick=()=>{ lang = lang==="hr"?"de":lang==="de"?"en":"hr"; $("langBtn").textContent=lang.toUpperCase(); paint(); };
+function paint(){
+  const t=L[lang];
+  document.documentElement.lang=lang;
+  $("auLead").textContent=t.lead; $("auHint").textContent=t.hint;
+  $("auPhoneLbl").textContent=t.phoneLbl; $("auEmailLbl").textContent=t.emailLbl;
+  $("auSendBtn").textContent=t.send; $("auSwitch").textContent=authMethod==="phone"?t.toEmail:t.toPhone;
+  $("auCodeLbl").textContent=t.codeLbl; $("auVerifyBtn").textContent=t.verify;
+  $("auResend").textContent=t.resend; $("auBack").textContent=t.back; $("auGuest").textContent=t.guest;
+  $("auPhoneField").classList.toggle("hidden",authMethod!=="phone");
+  $("auEmailField").classList.toggle("hidden",authMethod!=="email");
+  $("bsLead").textContent=t.bsLead; $("bsHint").textContent=t.bsHint; $("bsAfter").textContent=t.bsAfter;
+  $("usersSec").textContent=t.usersSec; $("vehSec").textContent=t.vehSec; $("addVehTitle").textContent=t.addVeh;
+  $("liveSec").textContent=t.liveSec;
+  $("nvDriverLbl").textContent=t.driverLbl; $("nvNameLbl").textContent=t.nameLbl; $("nvPlateLbl").textContent=t.plateLbl;
+  $("nvRampLbl").textContent=t.rampLbl; $("nvAdd").textContent=t.add; $("signOutBtn").textContent=t.signout; $("bsSignOut").textContent=t.signout;
+  if(myRole==="dispatch") refresh();
+}
+
+/* ---- Login ---- */
+function show(view){ ["authView","bootstrapView","consoleView"].forEach(v=>$(v).classList.toggle("hidden", v!==view)); }
+function authErr(m){ const e=$("auErr"); e.textContent=m; e.classList.remove("hidden"); }
+$("auSwitch").onclick=()=>{ authMethod=authMethod==="phone"?"email":"phone"; $("auErr").classList.add("hidden"); paint(); };
+$("auBack").onclick=()=>{ $("auVerify").classList.add("hidden"); $("auRequest").classList.remove("hidden"); };
+async function sendCode(){
+  $("auErr").classList.add("hidden"); const t=L[lang]; let res,c;
+  if(authMethod==="phone"){ c=$("auPhone").value.replace(/\s+/g,""); if(!c)return; res=await sb.auth.signInWithOtp({phone:c}); }
+  else { c=$("auEmail").value.trim(); if(!c)return; res=await sb.auth.signInWithOtp({email:c}); }
+  if(res.error){ authErr(t.errSend+(authMethod==="phone"?" "+t.smsHint:"")+" · "+(res.error.message||"")); return; }
+  authContact=c; $("auSentTo").textContent=t.sentTo(c);
+  $("auRequest").classList.add("hidden"); $("auVerify").classList.remove("hidden"); $("auCode").focus();
+}
+$("auSendBtn").onclick=sendCode; $("auResend").onclick=sendCode;
+$("auVerifyBtn").onclick=async()=>{
+  $("auErr").classList.add("hidden"); const t=L[lang];
+  const token=$("auCode").value.trim(); if(!token)return;
+  const p=authMethod==="phone"?{phone:authContact,token,type:"sms"}:{email:authContact,token,type:"email"};
+  const {data,error}=await sb.auth.verifyOtp(p);
+  if(error){ authErr(t.errVerify); return; }
+  userId=data.user.id; afterLogin();
+};
+$("auGuest").onclick=async()=>{ const {data,error}=await sb.auth.signInAnonymously();
+  if(error){ authErr(L[lang].errSend); return; } userId=data.user.id; afterLogin(); };
+
+$("signOutBtn").onclick=$("bsSignOut").onclick=async()=>{
+  if(liveChannel){ sb.removeChannel(liveChannel); liveChannel=null; }
+  await sb.auth.signOut(); userId=null; myRole=null; show("authView");
+};
+
+/* ---- nach Login: Rolle prüfen ---- */
+async function afterLogin(){
+  const { data } = await sb.from("profiles").select("role").eq("id",userId).single();
+  myRole = data ? data.role : "rider";
+  if(myRole==="dispatch"){ show("consoleView"); refresh(); }
+  else {
+    $("bsSql").textContent =
+      `update public.profiles\n   set role = 'dispatch'\n where id = '${userId}';`;
+    show("bootstrapView");
+  }
+}
+
+/* ---- Konsole laden ---- */
+async function refresh(){
+  const t=L[lang];
+  const [{data:users},{data:vehicles}] = await Promise.all([
+    sb.from("profiles").select("*").order("created_at",{ascending:true}),
+    sb.from("vehicles").select("*").order("created_at",{ascending:true})
+  ]);
+  renderUsers(users||[]);
+  renderVehicles(vehicles||[], users||[]);
+  renderDriverSelect(users||[]);
+  initLiveMap(); loadActive(); subscribeLive();
+}
+
+/* ---- Live-Karte (aktive Fahrten) ---- */
+function initLiveMap(){
+  if(liveMap) return;
+  liveMap=LF.map("liveMap").setView([44.119,15.231],12);
+  LF.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(liveMap);
+  setTimeout(()=>liveMap && liveMap.invalidateSize(), 250);
+}
+function liveDot(){ return LF.divIcon({className:"", html:`<div class="marker-dot"></div>`, iconSize:[20,20], iconAnchor:[10,10]}); }
+async function loadActive(){
+  if(!liveMap) return;
+  const t=L[lang];
+  const { data } = await sb.from("rides").select("*")
+    .in("status",["accepted","en_route","arrived","in_progress"]);
+  const rides=(data||[]).filter(r=>r.driver_lat!=null);
+  $("liveEmpty").textContent = rides.length ? "" : t.liveEmpty;
+  const seen=new Set(), pts=[];
+  rides.forEach(r=>{
+    seen.add(r.id); const ll=[r.driver_lat,r.driver_lng]; pts.push(ll);
+    const label=`${r.driver_name||"—"} → ${r.rider_name||"—"} · ${(t.st&&t.st[r.status])||r.status}`;
+    if(liveMarkers[r.id]) liveMarkers[r.id].setLatLng(ll).setPopupContent(label);
+    else liveMarkers[r.id]=LF.marker(ll,{icon:liveDot()}).addTo(liveMap).bindPopup(label);
+  });
+  Object.keys(liveMarkers).forEach(id=>{ if(!seen.has(id)){ liveMap.removeLayer(liveMarkers[id]); delete liveMarkers[id]; } });
+  if(pts.length===1) liveMap.setView(pts[0],14);
+  else if(pts.length>1) liveMap.fitBounds(pts,{padding:[40,40], maxZoom:15});
+}
+function subscribeLive(){
+  if(liveChannel) return;
+  liveChannel=sb.channel("dispatch-live")
+    .on("postgres_changes",{event:"*",schema:"public",table:"rides"}, ()=>loadActive())
+    .subscribe();
+}
+
+function roleBadge(role){
+  const t=L[lang];
+  const map={rider:["b-rider",t.rRider],driver:["b-driver",t.rDriver],dispatch:["b-dispatch",t.rDispatch]};
+  const [cls,lbl]=map[role]||map.rider;
+  return `<span class="badge ${cls}">${lbl}</span>`;
+}
+function displayName(u){ return u.full_name && u.full_name.trim() ? u.full_name : ("ID …"+u.id.slice(-6)); }
+
+function renderUsers(users){
+  const t=L[lang], box=$("usersList"); box.innerHTML="";
+  users.forEach(u=>{
+    const c=document.createElement("div"); c.className="card";
+    c.innerHTML=`
+      <div class="row">
+        <div class="grow"><div class="nm">${displayName(u)}</div><div class="muted">${u.id}</div></div>
+        ${roleBadge(u.role)}
+      </div>
+      <div class="actions">
+        <button data-r="driver" aria-current="${u.role==='driver'}">${t.makeDriver}</button>
+        <button data-r="dispatch" aria-current="${u.role==='dispatch'}">${t.makeDispatch}</button>
+        <button data-r="rider" aria-current="${u.role==='rider'}">${t.makeRider}</button>
+      </div>`;
+    c.querySelectorAll("[data-r]").forEach(b=>b.onclick=async()=>{
+      await sb.from("profiles").update({role:b.dataset.r}).eq("id",u.id); refresh();
+    });
+    box.appendChild(c);
+  });
+}
+
+function renderVehicles(vehicles, users){
+  const t=L[lang], box=$("vehList"); box.innerHTML="";
+  if(vehicles.length===0){ box.innerHTML=`<p class="empty">${t.noVeh}</p>`; return; }
+  const nameOf=id=>{ const u=users.find(x=>x.id===id); return u?displayName(u):"—"; };
+  vehicles.forEach(v=>{
+    const c=document.createElement("div"); c.className="card";
+    c.innerHTML=`
+      <div class="row">
+        <div class="grow"><div class="nm">${v.name} · ${v.plate||"—"}</div>
+          <div class="muted">${t.driverLbl}: ${nameOf(v.driver_id)}</div></div>
+        <span class="ramp ${v.has_ramp?'yes':'no'}">${v.has_ramp?('♿ '+t.rampYes):t.rampNo}</span>
+      </div>
+      <div class="row" style="margin-top:10px">
+        <span class="tlabel grow">${t.rampLbl}</span>
+        <button class="toggle" role="switch" data-ramp aria-pressed="${v.has_ramp}"></button>
+      </div>
+      <div class="row" style="margin-top:8px">
+        <span class="tlabel grow">${t.active}</span>
+        <button class="toggle" role="switch" data-active aria-pressed="${v.is_active}"></button>
+      </div>
+      <div class="actions"><button data-del style="border-color:var(--warn);color:var(--warn)">${t.del}</button></div>`;
+    c.querySelector("[data-ramp]").onclick=async()=>{ await sb.from("vehicles").update({has_ramp:!v.has_ramp}).eq("id",v.id); refresh(); };
+    c.querySelector("[data-active]").onclick=async()=>{ await sb.from("vehicles").update({is_active:!v.is_active}).eq("id",v.id); refresh(); };
+    c.querySelector("[data-del]").onclick=async()=>{ await sb.from("vehicles").delete().eq("id",v.id); refresh(); };
+    box.appendChild(c);
+  });
+}
+
+function renderDriverSelect(users){
+  const t=L[lang], sel=$("nvDriver");
+  const drivers=users.filter(u=>u.role==="driver"||u.role==="dispatch");
+  sel.innerHTML="";
+  if(drivers.length===0){ const o=document.createElement("option"); o.value=""; o.textContent=t.noDrivers; sel.appendChild(o); $("nvAdd").disabled=true; return; }
+  $("nvAdd").disabled=false;
+  drivers.forEach(u=>{ const o=document.createElement("option"); o.value=u.id; o.textContent=displayName(u); sel.appendChild(o); });
+}
+
+$("nvRamp").onclick=()=>{ newRamp=!newRamp; $("nvRamp").setAttribute("aria-pressed",newRamp); };
+$("nvAdd").onclick=async()=>{
+  const driver_id=$("nvDriver").value; if(!driver_id) return;
+  const name=$("nvName").value.trim()||"—";
+  const plate=$("nvPlate").value.trim()||null;
+  await sb.from("vehicles").insert({driver_id, name, plate, has_ramp:newRamp});
+  $("nvName").value=""; $("nvPlate").value=""; newRamp=true; $("nvRamp").setAttribute("aria-pressed","true");
+  refresh();
+};
+
+/* ---- Start ---- */
+async function init(){
+  const { data:{ session } } = await sb.auth.getSession();
+  if(session && session.user){ userId=session.user.id; afterLogin(); }
+  else { show("authView"); }
+}
+$("langBtn").textContent=lang.toUpperCase();
+paint(); init();
+</script>

@@ -1,0 +1,681 @@
+<!-- Doma Taxi · Fahrer- & Dispositionsansicht · Prototyp v1
+     Gegenstück zur Fahrgast-Buchung. Eingehende Anfragen sind hier simuliert.
+     Gleiche Designsprache (Atkinson Hyperlegible, Zadar-Palette). Kein localStorage. -->
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#08505C">
+<title>Doma Taxi · Fahrer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:ital,wght@0,400;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+<style>
+  :root{
+    --paper:#FBF7F0; --surface:#FFFFFF;
+    --ink:#15243B; --ink-soft:#48566B;
+    --teal:#08505C; --teal-deep:#063C45;
+    --coral:#E8622C; --coral-tint:#FCEDE4;
+    --line:#E4DCCD; --good:#1F7A4D; --good-tint:#E5F1EA;
+    --warn:#B23A1E; --warn-tint:#FBE7E1; --focus:#0B79D0;
+    --r:18px; --tap:60px; --scale:1;
+  }
+  *{box-sizing:border-box}
+  html{font-size:calc(18px * var(--scale))}
+  body{margin:0;background:var(--paper);color:var(--ink);
+    font-family:"Atkinson Hyperlegible",system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+    line-height:1.45;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:480px;margin:0 auto;padding:0 16px 40px}
+
+  a,button,[tabindex]{outline:none}
+  button:focus-visible,a:focus-visible,[tabindex]:focus-visible{outline:4px solid var(--focus);outline-offset:3px;border-radius:8px}
+  .vh{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+  header{position:sticky;top:0;z-index:30;background:var(--paper);border-bottom:1px solid var(--line)}
+  .bar{display:flex;align-items:center;gap:10px;padding:12px 16px;max-width:480px;margin:0 auto}
+  .brand{display:flex;align-items:center;gap:10px;font-weight:700;font-size:1.12rem;margin-right:auto}
+  .brand .role{color:var(--ink-soft);font-weight:400;font-size:.78rem;display:block;margin-top:-2px}
+  .mark{width:32px;height:32px;flex:0 0 auto}
+  .ctrl{min-height:48px;min-width:48px;padding:0 12px;border:2px solid var(--line);background:var(--surface);
+    color:var(--ink);border-radius:12px;font:inherit;font-weight:700;display:inline-flex;align-items:center;
+    justify-content:center;gap:6px;cursor:pointer}
+  .lang-pop{position:relative}
+  .menu{position:absolute;right:0;top:54px;background:var(--surface);border:1px solid var(--line);
+    border-radius:14px;box-shadow:0 18px 40px rgba(8,40,46,.18);padding:6px;display:none;min-width:170px}
+  .menu.open{display:block}
+  .menu button{display:flex;width:100%;min-height:52px;align-items:center;gap:10px;padding:0 12px;background:none;
+    border:0;border-radius:10px;font:inherit;color:var(--ink);cursor:pointer;text-align:left}
+  .menu button:hover{background:var(--coral-tint)}
+
+  /* Online-Banner */
+  .availbar{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);
+    border-radius:var(--r);padding:14px;margin:16px 0}
+  .availbar .veh{font-size:.82rem;color:var(--ink-soft);margin-top:2px}
+  .availbar .lbl{font-weight:700}
+  .toggle{margin-left:auto;width:74px;height:42px;border-radius:999px;border:2px solid var(--line);
+    background:#E9E2D4;position:relative;cursor:pointer;flex:0 0 auto;transition:background .15s}
+  .toggle::after{content:"";position:absolute;top:3px;left:3px;width:32px;height:32px;border-radius:50%;
+    background:#fff;box-shadow:0 1px 4px rgba(0,0,0,.25);transition:left .15s}
+  .toggle[aria-pressed="true"]{background:var(--good);border-color:var(--good)}
+  .toggle[aria-pressed="true"]::after{left:35px}
+
+  .count{font-size:1.1rem;font-weight:700;margin:6px 0 12px}
+  .count.off{color:var(--ink-soft);font-weight:400}
+
+  /* Anfrage-Karten */
+  .req{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:14px}
+  .req .top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:12px}
+  .badge{display:inline-flex;align-items:center;gap:7px;font-weight:700;font-size:.96rem;
+    padding:7px 13px;border-radius:999px}
+  .badge.elec{background:var(--coral-tint);color:var(--warn)}
+  .badge.fold{background:var(--good-tint);color:var(--good)}
+  .pill{margin-left:auto;font-size:.85rem;color:var(--ink-soft);background:var(--paper);
+    border:1px solid var(--line);padding:5px 11px;border-radius:999px;font-weight:700}
+
+  .route{display:flex;flex-direction:column;gap:0;margin-bottom:10px}
+  .route .leg{display:flex;gap:12px;align-items:flex-start;padding:6px 0;position:relative}
+  .route .leg .ringwrap{width:20px;display:flex;justify-content:center;flex:0 0 auto;position:relative}
+  .ring{width:14px;height:14px;border-radius:50%;border:3px solid var(--teal);background:#fff;margin-top:3px;z-index:2}
+  .ring.end{border-color:var(--coral);background:var(--coral)}
+  .route .leg:first-child .ringwrap::after{content:"";position:absolute;top:18px;bottom:-12px;width:3px;background:var(--line)}
+  .route .leg .txt .where{font-weight:700}
+  .route .leg .txt .what{font-size:.82rem;color:var(--ink-soft)}
+
+  .meta{display:flex;gap:14px;flex-wrap:wrap;color:var(--ink-soft);font-size:.88rem;margin-bottom:14px}
+  .meta b{color:var(--ink)}
+
+  .warnline{display:flex;gap:8px;align-items:flex-start;background:var(--warn-tint);color:var(--warn);
+    border-radius:12px;padding:10px 12px;font-size:.86rem;margin-bottom:14px;font-weight:700}
+
+  .acts{display:flex;gap:10px}
+  .acts button{flex:1;min-height:var(--tap);border-radius:14px;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer}
+  .decline{background:var(--surface);border:2px solid var(--line);color:var(--ink-soft)}
+  .accept{background:var(--teal);border:0;color:#fff;box-shadow:0 8px 18px rgba(8,80,92,.26)}
+  .accept:disabled{background:#A9B4B7;box-shadow:none;cursor:not-allowed}
+  .acts button:active{transform:translateY(1px)}
+
+  .empty{text-align:center;color:var(--ink-soft);padding:40px 16px}
+  .empty .big{font-size:2.4rem;margin-bottom:8px}
+
+  /* Aktive Fahrt */
+  .active{background:var(--surface);border:2px solid var(--teal);border-radius:var(--r);
+    padding:18px;box-shadow:0 14px 30px rgba(8,80,92,.12)}
+  .active h2{margin:0 0 2px;font-size:1.35rem}
+  .active .sub{color:var(--ink-soft);margin:0 0 14px;font-size:.9rem}
+  .pax{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--line);margin-bottom:14px}
+  .pax .av{width:48px;height:48px;border-radius:50%;background:var(--teal);color:#fff;display:flex;
+    align-items:center;justify-content:center;font-weight:700;flex:0 0 auto}
+  .pax .nm{font-weight:700}
+  .comm{display:flex;gap:10px;margin:14px 0}
+  .comm a,.comm button{flex:1;min-height:54px;border-radius:14px;font:inherit;font-weight:700;cursor:pointer;
+    display:flex;align-items:center;justify-content:center;gap:8px;text-decoration:none}
+  .navi{background:var(--teal);color:#fff;border:0}
+  .callpax{background:var(--surface);border:2px solid var(--teal);color:var(--teal)}
+
+  .advance{width:100%;min-height:68px;margin-top:8px;border:0;border-radius:var(--r);font:inherit;
+    font-weight:700;font-size:1.25rem;color:#fff;background:var(--coral);cursor:pointer;
+    box-shadow:0 10px 24px rgba(232,98,44,.28)}
+  .advance.finish{background:var(--good);box-shadow:0 10px 24px rgba(31,122,77,.28)}
+  .advance:active{transform:translateY(1px)}
+  .progresstrack{display:flex;gap:6px;margin:16px 0 4px}
+  .progresstrack span{flex:1;height:7px;border-radius:4px;background:var(--line)}
+  .progresstrack span.on{background:var(--teal)}
+
+  .donebox{text-align:center;padding:30px 10px}
+  .donebox .big{font-size:2.6rem;margin-bottom:6px}
+  .donebox button{margin-top:16px;min-height:var(--tap);padding:0 22px;border-radius:14px;border:2px solid var(--teal);
+    background:var(--surface);color:var(--teal);font:inherit;font-weight:700;cursor:pointer}
+
+  .actmap{height:190px;border-radius:var(--r);border:1px solid var(--line);margin:14px 0;
+    overflow:hidden;z-index:0;background:#F4EEE2}
+  .actmap .leaflet-control-attribution{font-size:.65rem}
+  .marker-dot{width:18px;height:18px;border-radius:50%;border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4)}
+  .marker-pickup{background:var(--teal)}
+  .marker-dest{background:var(--coral)}
+  .marker-driver{background:#1F7A4D;width:22px;height:22px}
+  .av-wrap{max-width:480px;margin:0 auto;padding:14px 16px 40px}
+  .lead{font-size:1.5rem;font-weight:700;margin:8px 0 4px}
+  .hint{color:var(--ink-soft);margin:0 0 16px}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-weight:700;margin-bottom:6px}
+  .field input{width:100%;min-height:var(--tap);padding:0 14px;border:2px solid var(--line);
+    border-radius:12px;font:inherit;font-size:1.1rem;color:var(--ink);background:var(--surface)}
+  .primary{width:100%;min-height:var(--tap);background:var(--teal);color:#fff;border:0;border-radius:14px;
+    font:inherit;font-weight:700;font-size:1.1rem;cursor:pointer;margin-top:6px}
+  .switch{background:none;border:0;color:var(--teal);font:inherit;font-weight:700;text-decoration:underline;
+    cursor:pointer;padding:8px 0;min-height:44px;display:block}
+  .auth-err{background:var(--coral-tint);color:var(--warn);font-weight:700;border-radius:12px;padding:12px 14px;margin-bottom:12px}
+  .gatebox{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;text-align:center}
+  .gatebox .big{font-size:2.2rem;margin-bottom:8px}
+  .code-block{background:#0f1b2d;color:#d7e3f0;border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;
+    font-size:.78rem;white-space:pre-wrap;word-break:break-all;margin:10px 0;text-align:left}
+  .signout{display:block;width:100%;text-align:center;background:none;border:0;color:var(--ink-soft);
+    text-decoration:underline;font:inherit;cursor:pointer;padding:20px 0 4px;min-height:48px}
+  .rcall{flex:0 0 auto;width:48px;height:48px;border-radius:50%;background:var(--good);color:#fff;
+    display:flex;align-items:center;justify-content:center;font-size:1.3rem;text-decoration:none}
+  .payline{margin:14px 0 0;color:var(--ink-soft);font-size:.9rem}
+  .hidden{display:none !important}
+</style>
+
+<header>
+  <div class="bar">
+    <span class="brand">
+      <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+        <circle cx="20" cy="20" r="19" fill="#08505C"/>
+        <path d="M20 9 L31 19 H27 V31 H23 V24 H17 V31 H13 V19 H9 Z" fill="#FBF7F0"/>
+        <circle cx="20" cy="20" r="19" fill="none" stroke="#E8622C" stroke-width="2"/>
+      </svg>
+      <span>Doma Taxi<span class="role" id="roleLbl">Vozač</span></span>
+    </span>
+    <button class="ctrl" id="textBtn" aria-label="Textgröße ändern">
+      <span aria-hidden="true">A</span><span aria-hidden="true" style="font-size:1.3em">A</span>
+    </button>
+    <div class="lang-pop">
+      <button class="ctrl" id="langBtn" aria-haspopup="true" aria-expanded="false">
+        <span aria-hidden="true">🌐</span><span id="langNow">HR</span>
+      </button>
+      <div class="menu" id="langMenu" role="menu">
+        <button data-lang="hr"><span aria-hidden="true">🇭🇷</span> Hrvatski</button>
+        <button data-lang="en"><span aria-hidden="true">🇬🇧</span> English</button>
+        <button data-lang="de"><span aria-hidden="true">🇩🇪</span> Deutsch</button>
+      </div>
+    </div>
+  </div>
+</header>
+
+<!-- ===== Login ===== -->
+<main class="av-wrap hidden" id="authView">
+  <h1 class="lead" id="auLead">Prijava</h1>
+  <p class="hint" id="auHint">Prijava za vozače.</p>
+  <div class="auth-err hidden" id="auErr"></div>
+  <div id="auRequest">
+    <div class="field" id="auPhoneField">
+      <label for="auPhone" id="auPhoneLbl">Broj telefona</label>
+      <input id="auPhone" type="tel" inputmode="tel" placeholder="+385 …">
+    </div>
+    <div class="field hidden" id="auEmailField">
+      <label for="auEmail" id="auEmailLbl">E-mail</label>
+      <input id="auEmail" type="email" inputmode="email" placeholder="vozac@doma.hr">
+    </div>
+    <button class="primary" id="auSendBtn">Pošalji kod</button>
+    <button class="switch" id="auSwitch">Umjesto toga e-mail</button>
+  </div>
+  <div id="auVerify" class="hidden">
+    <div class="field">
+      <label for="auCode" id="auCodeLbl">6-znamenkasti kod</label>
+      <input id="auCode" type="text" inputmode="numeric" maxlength="6" placeholder="000000">
+      <p class="hint" id="auSentTo" style="margin:6px 0 0"></p>
+    </div>
+    <button class="primary" id="auVerifyBtn">Prijavi se</button>
+    <button class="switch" id="auResend">Pošalji ponovno</button>
+    <button class="switch" id="auBack">Natrag</button>
+  </div>
+  <button class="switch" id="auGuest" style="text-align:center">Test kao gost</button>
+</main>
+
+<!-- ===== Profil ===== -->
+<main class="av-wrap hidden" id="profileView">
+  <h1 class="lead" id="pfLead">Ihr Name</h1>
+  <p class="hint" id="pfHint">Damit der Fahrgast weiß, wer kommt.</p>
+  <div class="field"><label for="pfName" id="pfNameLbl">Name</label>
+    <input id="pfName" type="text" autocomplete="name" placeholder="Marko Horvat"></div>
+  <div class="field"><label for="pfPhone" id="pfPhoneLbl">Telefon</label>
+    <input id="pfPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="+385 …"></div>
+  <button class="primary" id="pfSaveBtn">Speichern</button>
+</main>
+
+<!-- ===== Sperre (kein Fahrer / kein Fahrzeug) ===== -->
+<main class="av-wrap hidden" id="gateView">
+  <div class="gatebox">
+    <div class="big" aria-hidden="true" id="gateIcon">🔒</div>
+    <h2 id="gateTitle"></h2>
+    <p class="hint" id="gateText" style="margin:8px 0 0"></p>
+    <div class="code-block hidden" id="gateId"></div>
+  </div>
+  <button class="signout" id="gateSignOut">Abmelden</button>
+</main>
+
+<!-- ===== Arbeitsbereich ===== -->
+<main class="wrap hidden" id="workView">
+  <!-- Verfügbarkeit -->
+  <div class="availbar">
+    <div>
+      <span class="lbl" id="availLbl">Dostupan</span>
+      <div class="veh" id="vehLbl">Vaše vozilo: Mercedes Vito · rampa</div>
+    </div>
+    <button class="toggle" id="availToggle" role="switch" aria-checked="true" aria-pressed="true" aria-label="Dostupnost"></button>
+  </div>
+
+  <p class="count" id="countLbl"></p>
+
+  <!-- Liste eingehender Anfragen -->
+  <div id="reqList"></div>
+
+  <!-- Aktive Fahrt -->
+  <section class="active hidden" id="activeView" aria-live="polite"></section>
+
+  <button class="signout" id="signOutBtn">Abmelden</button>
+</main>
+
+<script type="module">
+import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
+
+/* ============ Supabase ============ */
+const SUPABASE_URL = "https://gvypcfticxfuccvqyjrs.supabase.co";
+const SUPABASE_KEY = "sb_publishable_mGO4kJT8dqNOcYfbtrhxPQ_X1v2zGYS";
+const _mem={};
+const safeStorage={
+  getItem:k=>{try{return localStorage.getItem(k);}catch{return k in _mem?_mem[k]:null;}},
+  setItem:(k,v)=>{try{localStorage.setItem(k,v);}catch{_mem[k]=v;}},
+  removeItem:k=>{try{localStorage.removeItem(k);}catch{delete _mem[k];}}
+};
+const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth:{ persistSession:true, autoRefreshToken:true, storage:safeStorage }
+});
+
+/* ---------------- Sprachpakete ---------------- */
+const T={
+  hr:{ code:"hr-HR", role:"Vozač", avail:"Dostupan", unavail:"Nedostupan",
+    veh:"Vaše vozilo: Mercedes Vito · rampa", offline:"Niste dostupni. Uključite da primate zahtjeve.",
+    none:"Nema novih zahtjeva", waiting:"Čekamo nove zahtjeve…",
+    count:n=>`${n} ${n===1?"novi zahtjev":"nova zahtjeva"}`,
+    elec:"Električna kolica", fold:"Sklopiva kolica", now:"Odmah", later:"Kasnije",
+    from:"Preuzimanje", to:"Odredište", withc:"S pratnjom", alone:"Sam putnik",
+    decline:"Odbij", accept:"Prihvati",
+    vehWarn:"Vaše vozilo nema rampu – nije prikladno za električna kolica.",
+    pax:"Putnik", navi:"Navigacija", callpax:"Nazovi putnika",
+    a_go:"Krećem", a_arr:"Stigao sam", a_start:"Počni vožnju", a_end:"Završi vožnju",
+    activeTitle:"Aktivna vožnja", done:"Vožnja završena", newReq:"Natrag na zahtjeve",
+    authErr:"Prijava nije uspjela. Uključite „Anonymous sign-ins\" u Supabase.", taken:"Već preuzeto.",
+    auLead:"Prijava", auHintPhone:"Prijava brojem telefona.", auHintEmail:"Prijava e-mailom.",
+    auPhoneLbl:"Broj telefona", auEmailLbl:"E-mail", auSend:"Pošalji kod", auToEmail:"Umjesto toga e-mail", auToPhone:"Umjesto toga telefon",
+    auCodeLbl:"6-znamenkasti kod", auVerify:"Prijavi se", auResend:"Pošalji ponovno", auBack:"Natrag", auGuest:"Test kao gost",
+    auSentTo:c=>`Kod poslan na ${c}`, auErrSend:"Slanje nije uspjelo.", auErrVerify:"Pogrešan kod.", auSmsHint:"SMS nije postavljen, koristite e-mail.",
+    pfLead:"Vaše ime", pfHint:"Da putnik zna tko dolazi.", pfNameLbl:"Ime", pfPhoneLbl:"Telefon", pfSave:"Spremi",
+    notDrvT:"Niste još vozač", notDrvX:"Zamolite dispečera da vas postavi kao vozača. Vaš ID:",
+    noVehT:"Nema dodijeljenog vozila", noVehX:"Dispečer vam treba dodijeliti vozilo u konzoli.",
+    payCash:"Plaćanje: gotovina", signout:"Odjava" },
+  en:{ code:"en-GB", role:"Driver", avail:"Available", unavail:"Offline",
+    veh:"Your vehicle: Mercedes Vito · ramp", offline:"You're offline. Switch on to receive requests.",
+    none:"No new requests", waiting:"Waiting for new requests…",
+    count:n=>`${n} new ${n===1?"request":"requests"}`,
+    elec:"Electric wheelchair", fold:"Folding wheelchair", now:"Now", later:"Later",
+    from:"Pick-up", to:"Destination", withc:"With companion", alone:"Passenger alone",
+    decline:"Decline", accept:"Accept",
+    vehWarn:"Your vehicle has no ramp – not suitable for an electric wheelchair.",
+    pax:"Passenger", navi:"Navigate", callpax:"Call passenger",
+    a_go:"On my way", a_arr:"Arrived", a_start:"Start ride", a_end:"End ride",
+    activeTitle:"Active ride", done:"Ride completed", newReq:"Back to requests",
+    authErr:"Sign-in failed. Enable “Anonymous sign-ins” in Supabase.", taken:"Already taken.",
+    auLead:"Sign in", auHintPhone:"Sign in with phone number.", auHintEmail:"Sign in with email.",
+    auPhoneLbl:"Phone number", auEmailLbl:"Email", auSend:"Send code", auToEmail:"Use email instead", auToPhone:"Use phone instead",
+    auCodeLbl:"6-digit code", auVerify:"Sign in", auResend:"Resend", auBack:"Back", auGuest:"Test as guest",
+    auSentTo:c=>`Code sent to ${c}`, auErrSend:"Could not send.", auErrVerify:"Wrong code.", auSmsHint:"SMS not set up, use email.",
+    pfLead:"Your name", pfHint:"So the passenger knows who's coming.", pfNameLbl:"Name", pfPhoneLbl:"Phone", pfSave:"Save",
+    notDrvT:"Not a driver yet", notDrvX:"Ask dispatch to make you a driver. Your ID:",
+    noVehT:"No vehicle assigned", noVehX:"Dispatch needs to assign you a vehicle in the console.",
+    payCash:"Payment: cash", signout:"Sign out" },
+  de:{ code:"de-DE", role:"Fahrer", avail:"Verfügbar", unavail:"Nicht verfügbar",
+    veh:"Ihr Fahrzeug: Mercedes Vito · Rampe", offline:"Sie sind offline. Einschalten, um Anfragen zu erhalten.",
+    none:"Keine neuen Anfragen", waiting:"Warte auf neue Anfragen…",
+    count:n=>`${n} neue ${n===1?"Anfrage":"Anfragen"}`,
+    elec:"E-Rollstuhl", fold:"Faltrollstuhl", now:"Jetzt", later:"Später",
+    from:"Abholung", to:"Ziel", withc:"Mit Begleitung", alone:"Fahrgast allein",
+    decline:"Ablehnen", accept:"Annehmen",
+    vehWarn:"Ihr Fahrzeug hat keine Rampe – für E-Rollstuhl nicht geeignet.",
+    pax:"Fahrgast", navi:"Navigation", callpax:"Fahrgast anrufen",
+    a_go:"Ich fahre los", a_arr:"Angekommen", a_start:"Fahrt starten", a_end:"Fahrt beenden",
+    activeTitle:"Aktive Fahrt", done:"Fahrt beendet", newReq:"Zurück zu Anfragen",
+    authErr:"Anmeldung fehlgeschlagen. Aktiviere „Anonymous sign-ins“ in Supabase.", taken:"Bereits vergeben.",
+    auLead:"Anmelden", auHintPhone:"Anmeldung mit Telefonnummer.", auHintEmail:"Anmeldung mit E-Mail.",
+    auPhoneLbl:"Telefonnummer", auEmailLbl:"E-Mail", auSend:"Code senden", auToEmail:"Stattdessen E-Mail", auToPhone:"Stattdessen Telefon",
+    auCodeLbl:"6-stelliger Code", auVerify:"Anmelden", auResend:"Erneut senden", auBack:"Zurück", auGuest:"Als Gast testen",
+    auSentTo:c=>`Code gesendet an ${c}`, auErrSend:"Senden fehlgeschlagen.", auErrVerify:"Falscher Code.", auSmsHint:"SMS nicht eingerichtet, bitte E-Mail.",
+    pfLead:"Ihr Name", pfHint:"Damit der Fahrgast weiß, wer kommt.", pfNameLbl:"Name", pfPhoneLbl:"Telefon", pfSave:"Speichern",
+    notDrvT:"Noch kein Fahrer", notDrvX:"Bitten Sie die Disposition, Sie als Fahrer freizuschalten. Ihre ID:",
+    noVehT:"Kein Fahrzeug zugewiesen", noVehX:"Die Disposition muss Ihnen in der Konsole ein Fahrzeug zuweisen.",
+    payCash:"Zahlung: bar", signout:"Abmelden" }
+};
+
+/* ---------------- Zustand ---------------- */
+let lang="hr", online=true, scaleStep=0; const SCALES=[1,1.15,1.3];
+let userId=null, vehicleId=null, driverHasRamp=true;
+let authMethod="phone", authContact="", myProfile=null, myVehicle=null;
+let gateKind=null;
+let actMap=null, dSelf=null, geoWatch=null, lastPush=0;
+let requests=[], hidden=new Set();          // hidden = lokal abgelehnt
+let active=null, activeStep=0, channel=null;
+const $=id=>document.getElementById(id);
+
+/* ---------------- Render ---------------- */
+function render(){
+  const t=T[lang];
+  document.documentElement.lang=lang;
+  $("roleLbl").textContent=t.role; $("langNow").textContent=lang.toUpperCase();
+  $("availLbl").textContent=online?t.avail:t.unavail;
+  $("vehLbl").textContent = myVehicle
+    ? `${myVehicle.name}${myVehicle.plate?(" · "+myVehicle.plate):""} · ${myVehicle.has_ramp?"♿":"—"}`
+    : t.veh;
+  $("availToggle").setAttribute("aria-checked",online); $("availToggle").setAttribute("aria-pressed",online);
+
+  if(active){ renderActive(); return; }
+  $("activeView").classList.add("hidden");
+  const list=$("reqList"); list.innerHTML="";
+
+  if(!online){ $("countLbl").textContent=t.offline; $("countLbl").className="count off"; return; }
+
+  const visible=requests.filter(r=>!hidden.has(r.id));
+  if(visible.length===0){
+    $("countLbl").textContent=t.none; $("countLbl").className="count off";
+    list.innerHTML=`<div class="empty"><div class="big" aria-hidden="true">🕓</div>${t.waiting}</div>`;
+    return;
+  }
+  $("countLbl").textContent=t.count(visible.length); $("countLbl").className="count";
+  visible.forEach(r=>list.appendChild(reqCard(r)));
+}
+
+function reqCard(r){
+  const t=T[lang];
+  const el=document.createElement("article"); el.className="req";
+  const elec = r.chair_type==="elec";
+  const mismatch = elec && !driverHasRamp;
+  const chairCls = elec?"elec":"fold";
+  const chairIc  = elec?"⚡":"♿";
+  const chairTx  = elec?t.elec:t.fold;
+  const whenTx   = r.scheduled_for ? t.later : t.now;
+
+  el.innerHTML=`
+    <div class="top">
+      <span class="badge ${chairCls}"><span aria-hidden="true">${chairIc}</span> ${chairTx}</span>
+      <span class="pill">${whenTx}</span>
+    </div>
+    <div class="route">
+      <div class="leg"><span class="ringwrap"><span class="ring"></span></span>
+        <span class="txt"><span class="where">${r.pickup_address}</span><br><span class="what">${t.from}</span></span></div>
+      <div class="leg"><span class="ringwrap"><span class="ring end"></span></span>
+        <span class="txt"><span class="where">${r.dest_address}</span><br><span class="what">${t.to}${r.dest_label?(" · "+r.dest_label):""}</span></span></div>
+    </div>
+    <div class="meta"><span>${r.needs_companion?("👤 "+t.withc):("• "+t.alone)}</span></div>
+    ${mismatch?`<p class="warnline"><span aria-hidden="true">⚠️</span> ${t.vehWarn}</p>`:""}
+    <div class="acts">
+      <button class="decline" data-act="dec">${t.decline}</button>
+      <button class="accept" data-act="acc" ${mismatch?"disabled":""}>${t.accept}</button>
+    </div>`;
+  el.querySelector('[data-act="dec"]').onclick=()=>{ hidden.add(r.id); render(); };
+  const acc=el.querySelector('[data-act="acc"]');
+  if(acc) acc.onclick=()=>acceptRide(r);
+  return el;
+}
+
+/* ---------------- Annehmen ---------------- */
+async function acceptRide(r){
+  const t=T[lang];
+  // nur annehmen, wenn noch 'requested' (Wettlauf vermeiden)
+  const { data, error } = await sb.from("rides")
+    .update({ driver_id:userId, vehicle_id:vehicleId, status:"accepted",
+              accepted_at:new Date().toISOString(),
+              driver_name: myProfile && myProfile.full_name ? myProfile.full_name : null,
+              driver_phone: myProfile && myProfile.phone ? myProfile.phone : null,
+              vehicle_name: myVehicle ? myVehicle.name : null,
+              vehicle_plate: myVehicle ? myVehicle.plate : null })
+    .eq("id", r.id).eq("status","requested").select().single();
+  if(error || !data){ alert(t.taken); loadOpen(); return; }
+  active=data; activeStep=0; render(); window.scrollTo(0,0);
+}
+
+/* ---------------- Aktive Fahrt ---------------- */
+const FLOW=["a_go","a_arr","a_start","a_end"];
+const NEXT_STATUS=["en_route","arrived","in_progress","completed"];
+function renderActive(){
+  const t=T[lang], r=active;
+  $("countLbl").textContent=""; $("countLbl").className="count off"; $("reqList").innerHTML="";
+  const av=$("activeView"); av.classList.remove("hidden");
+
+  if(activeStep>=FLOW.length){
+    stopGeoPush(); destroyActiveMap();
+    av.innerHTML=`<div class="donebox"><div class="big" aria-hidden="true">✅</div>
+      <h2>${t.done}</h2><button id="backBtn">${t.newReq}</button></div>`;
+    $("backBtn").onclick=()=>{ active=null; activeStep=0; loadOpen(); };
+    return;
+  }
+  const elec=r.chair_type==="elec";
+  const chairCls=elec?"elec":"fold", chairIc=elec?"⚡":"♿", chairTx=elec?t.elec:t.fold;
+  const nextKey=FLOW[activeStep], isFinish=nextKey==="a_end";
+  const dots=FLOW.map((_,i)=>`<span class="${i<activeStep?"on":""}"></span>`).join("");
+
+  av.innerHTML=`
+    <h2>${t.activeTitle}</h2>
+    <p class="sub"><span class="badge ${chairCls}" style="font-size:.82rem;padding:4px 10px">
+      <span aria-hidden="true">${chairIc}</span> ${chairTx}</span></p>
+    <div class="pax">
+      <span class="av" aria-hidden="true">🧑‍🦽</span>
+      <div class="grow" style="flex:1;min-width:0"><div class="nm">${r.rider_name||t.pax}</div>
+        <div class="sub" style="margin:0">${r.needs_companion?("👤 "+t.withc):t.alone}</div></div>
+      ${r.rider_phone?`<a class="rcall" href="tel:${r.rider_phone}" aria-label="${t.callpax}">📞</a>`:""}
+    </div>
+    <div class="route">
+      <div class="leg"><span class="ringwrap"><span class="ring"></span></span>
+        <span class="txt"><span class="where">${r.pickup_address}</span><br><span class="what">${t.from}</span></span></div>
+      <div class="leg"><span class="ringwrap"><span class="ring end"></span></span>
+        <span class="txt"><span class="where">${r.dest_address}</span><br><span class="what">${t.to}</span></span></div>
+    </div>
+    <div class="actmap" id="actMap"></div>
+    <div class="comm">
+      <a class="navi" href="${r.pickup_lat!=null?('https://maps.google.com/?q='+r.pickup_lat+','+r.pickup_lng):('https://maps.google.com/?q='+encodeURIComponent(r.pickup_address+', Zadar'))}" target="_blank" rel="noopener">
+        <span aria-hidden="true">🧭</span> ${t.navi}</a>
+      ${r.rider_phone?`<a class="callpax" href="tel:${r.rider_phone}"><span aria-hidden="true">📞</span> ${t.callpax}</a>`:""}
+    </div>
+    <p class="payline">💵 ${t.payCash}</p>
+    <div class="progresstrack" aria-hidden="true">${dots}</div>
+    <button class="advance ${isFinish?"finish":""}" id="advBtn">${t[nextKey]}</button>`;
+  $("advBtn").onclick=()=>advance();
+  initActiveMap(r);
+  startGeoPush();
+}
+
+/* ---------------- Karte + Live-Standort des Fahrers ---------------- */
+function ddot(kind){
+  return L.divIcon({className:"", html:`<div class="marker-dot marker-${kind}"></div>`,
+    iconSize:[18,18], iconAnchor:[9,9]});
+}
+function destroyActiveMap(){ if(actMap){ actMap.remove(); actMap=null; } dSelf=null; }
+function initActiveMap(ride){
+  destroyActiveMap();
+  const box=document.getElementById("actMap"); if(!box) return;
+  const center = ride.pickup_lat!=null ? [ride.pickup_lat,ride.pickup_lng] : [44.119,15.231];
+  actMap=L.map(box,{zoomControl:false}).setView(center,14);
+  L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",
+    {maxZoom:19, attribution:"© OpenStreetMap"}).addTo(actMap);
+  const pts=[];
+  if(ride.pickup_lat!=null){ L.marker([ride.pickup_lat,ride.pickup_lng],{icon:ddot("pickup")}).addTo(actMap); pts.push([ride.pickup_lat,ride.pickup_lng]); }
+  if(ride.dest_lat!=null){ L.marker([ride.dest_lat,ride.dest_lng],{icon:ddot("dest")}).addTo(actMap); pts.push([ride.dest_lat,ride.dest_lng]); }
+  if(pts.length>=2) actMap.fitBounds(pts,{padding:[30,30], maxZoom:16});
+  else if(pts.length) actMap.setView(pts[0],14);
+  setTimeout(()=>actMap && actMap.invalidateSize(), 250);
+}
+function startGeoPush(){
+  if(geoWatch!=null || !navigator.geolocation) return;
+  geoWatch=navigator.geolocation.watchPosition(pos=>{
+    if(!active) return;
+    const lat=pos.coords.latitude, lng=pos.coords.longitude;
+    if(actMap){ if(!dSelf) dSelf=L.marker([lat,lng],{icon:ddot("driver")}).addTo(actMap);
+                else dSelf.setLatLng([lat,lng]); }
+    const now=Date.now();
+    if(now-lastPush>4000){ lastPush=now;
+      sb.from("rides").update({driver_lat:lat, driver_lng:lng}).eq("id",active.id); }
+  }, err=>console.warn("geo:",err), {enableHighAccuracy:true, maximumAge:3000, timeout:10000});
+}
+function stopGeoPush(){
+  if(geoWatch!=null && navigator.geolocation){ navigator.geolocation.clearWatch(geoWatch); }
+  geoWatch=null; lastPush=0;
+}
+
+async function advance(){
+  const target=NEXT_STATUS[activeStep];
+  const patch={ status:target };
+  if(target==="in_progress") patch.picked_up_at=new Date().toISOString();
+  if(target==="completed")  patch.completed_at=new Date().toISOString();
+  const { error } = await sb.from("rides").update(patch).eq("id", active.id);
+  if(error) return;
+  activeStep++; renderActive();
+}
+
+/* ---------------- Offene Anfragen laden + Realtime ---------------- */
+async function loadOpen(){
+  if(!online){ render(); return; }
+  const { data, error } = await sb.from("rides")
+    .select("*").eq("status","requested").order("requested_at",{ascending:true});
+  if(error) console.error("loadOpen error:", error);
+  if(!error) requests = data||[];
+  render();
+}
+function subscribe(){
+  if(channel) return;
+  channel = sb.channel("driver-rides")
+    .on("postgres_changes", { event:"*", schema:"public", table:"rides" },
+        () => { if(online && !active) loadOpen(); })
+    .subscribe();
+}
+
+/* ---------------- Steuerung ---------------- */
+$("textBtn").onclick=()=>{ scaleStep=(scaleStep+1)%SCALES.length;
+  document.documentElement.style.setProperty("--scale",SCALES[scaleStep]); };
+
+$("availToggle").onclick=()=>{ online=!online; if(online) loadOpen(); else render(); };
+
+const langBtn=$("langBtn"), langMenu=$("langMenu");
+langBtn.onclick=()=>{ const o=langMenu.classList.toggle("open"); langBtn.setAttribute("aria-expanded",o); };
+langMenu.querySelectorAll("button").forEach(b=>b.onclick=()=>{
+  lang=b.dataset.lang; langMenu.classList.remove("open"); langBtn.setAttribute("aria-expanded","false"); render(); renderAuth(); });
+document.addEventListener("click",e=>{ if(!e.target.closest(".lang-pop")){
+  langMenu.classList.remove("open"); langBtn.setAttribute("aria-expanded","false"); }});
+
+/* ---------------- Login (Telefon + E-Mail) ---------------- */
+function show(view){ ["authView","profileView","gateView","workView"].forEach(v=>$(v).classList.toggle("hidden", v!==view)); }
+function renderAuth(){
+  const t=T[lang];
+  $("auLead").textContent=t.auLead;
+  $("auHint").textContent = authMethod==="phone"?t.auHintPhone:t.auHintEmail;
+  $("auPhoneLbl").textContent=t.auPhoneLbl; $("auEmailLbl").textContent=t.auEmailLbl;
+  $("auSendBtn").textContent=t.auSend; $("auSwitch").textContent=authMethod==="phone"?t.auToEmail:t.auToPhone;
+  $("auCodeLbl").textContent=t.auCodeLbl; $("auVerifyBtn").textContent=t.auVerify;
+  $("auResend").textContent=t.auResend; $("auBack").textContent=t.auBack; $("auGuest").textContent=t.auGuest;
+  $("pfLead").textContent=t.pfLead; $("pfHint").textContent=t.pfHint;
+  $("pfNameLbl").textContent=t.pfNameLbl; $("pfPhoneLbl").textContent=t.pfPhoneLbl; $("pfSaveBtn").textContent=t.pfSave;
+  $("signOutBtn").textContent=t.signout; $("gateSignOut").textContent=t.signout;
+  $("auPhoneField").classList.toggle("hidden",authMethod!=="phone");
+  $("auEmailField").classList.toggle("hidden",authMethod!=="email");
+  paintGate();
+}
+function paintGate(){
+  if(!gateKind) return;
+  const t=T[lang];
+  if(gateKind==="driver"){
+    $("gateIcon").textContent="🪪"; $("gateTitle").textContent=t.notDrvT;
+    $("gateText").textContent=t.notDrvX; $("gateId").textContent=userId; $("gateId").classList.remove("hidden");
+  } else if(gateKind==="vehicle"){
+    $("gateIcon").textContent="🚐"; $("gateTitle").textContent=t.noVehT;
+    $("gateText").textContent=t.noVehX; $("gateId").classList.add("hidden");
+  }
+}
+function authErrShow(m){ const e=$("auErr"); e.textContent=m; e.classList.remove("hidden"); }
+$("auSwitch").onclick=()=>{ authMethod=authMethod==="phone"?"email":"phone"; $("auErr").classList.add("hidden"); renderAuth(); };
+$("auBack").onclick=()=>{ $("auVerify").classList.add("hidden"); $("auRequest").classList.remove("hidden"); };
+async function sendCode(){
+  $("auErr").classList.add("hidden"); const t=T[lang]; let res,c;
+  if(authMethod==="phone"){ c=$("auPhone").value.replace(/\s+/g,""); if(!c)return; res=await sb.auth.signInWithOtp({phone:c}); }
+  else { c=$("auEmail").value.trim(); if(!c)return; res=await sb.auth.signInWithOtp({email:c}); }
+  if(res.error){ authErrShow(t.auErrSend+(authMethod==="phone"?" "+t.auSmsHint:"")+" · "+(res.error.message||"")); return; }
+  authContact=c; $("auSentTo").textContent=t.auSentTo(c);
+  $("auRequest").classList.add("hidden"); $("auVerify").classList.remove("hidden"); $("auCode").focus();
+}
+$("auSendBtn").onclick=sendCode; $("auResend").onclick=sendCode;
+$("auVerifyBtn").onclick=async()=>{
+  $("auErr").classList.add("hidden"); const t=T[lang];
+  const token=$("auCode").value.trim(); if(!token)return;
+  const p=authMethod==="phone"?{phone:authContact,token,type:"sms"}:{email:authContact,token,type:"email"};
+  const {data,error}=await sb.auth.verifyOtp(p);
+  if(error){ authErrShow(t.auErrVerify); return; }
+  userId=data.user.id; enterApp();
+};
+$("auGuest").onclick=async()=>{ const {data,error}=await sb.auth.signInAnonymously();
+  if(error){ authErrShow(T[lang].authErr); return; } userId=data.user.id; enterApp(); };
+$("pfSaveBtn").onclick=async()=>{
+  const name=$("pfName").value.trim(), phone=$("pfPhone").value.replace(/\s+/g,"");
+  if(!name) return;
+  await sb.from("profiles").update({full_name:name, phone:phone||null}).eq("id",userId);
+  myProfile.full_name=name; myProfile.phone=phone||null;
+  enterApp();
+};
+$("signOutBtn").onclick=$("gateSignOut").onclick=async()=>{
+  stopGeoPush(); destroyActiveMap();
+  await sb.auth.signOut();
+  userId=null; myProfile=null; myVehicle=null; active=null; activeStep=0;
+  if(channel){ sb.removeChannel(channel); channel=null; }
+  show("authView"); renderAuth();
+};
+
+/* ---------------- Nach Login: Rolle + Fahrzeug prüfen ---------------- */
+async function enterApp(){
+  const { data:prof } = await sb.from("profiles").select("*").eq("id",userId).single();
+  myProfile = prof || {};
+  // Rolle?
+  if(myProfile.role!=="driver" && myProfile.role!=="dispatch"){
+    gateKind="driver"; paintGate(); show("gateView"); return;
+  }
+  // Name vorhanden?
+  if(!myProfile.full_name || !myProfile.full_name.trim()){
+    $("pfName").value=myProfile.full_name||""; $("pfPhone").value=myProfile.phone||"";
+    show("profileView"); renderAuth(); return;
+  }
+  // Zugewiesenes, aktives Fahrzeug?
+  const { data:veh } = await sb.from("vehicles").select("*")
+    .eq("driver_id",userId).eq("is_active",true).limit(1);
+  if(!veh || veh.length===0){
+    gateKind="vehicle"; paintGate(); show("gateView"); return;
+  }
+  gateKind=null;
+  myVehicle=veh[0]; vehicleId=myVehicle.id; driverHasRamp=!!myVehicle.has_ramp;
+  // Arbeitsbereich
+  show("workView");
+  render();
+  subscribe();
+  // Laufende Fahrt wiederaufnehmen?
+  const resumed = await resumeActive();
+  if(!resumed) loadOpen();
+}
+
+async function resumeActive(){
+  const { data } = await sb.from("rides").select("*")
+    .eq("driver_id",userId)
+    .in("status",["accepted","en_route","arrived","in_progress"])
+    .order("accepted_at",{ascending:false}).limit(1);
+  if(data && data.length){
+    active=data[0];
+    // accepted->0, en_route->1, arrived->2, in_progress->3
+    activeStep = NEXT_STATUS.indexOf(active.status) + 1;
+    render();
+    return true;
+  }
+  return false;
+}
+
+function banner(msg){
+  let b=$("authBanner");
+  if(!b){ b=document.createElement("div"); b.id="authBanner";
+    b.style.cssText="background:#FBE7E1;color:#B23A1E;font-weight:700;padding:12px 16px;text-align:center";
+    document.body.insertBefore(b, document.body.firstChild); }
+  b.textContent=msg;
+}
+
+/* ---------------- Start ---------------- */
+async function init(){
+  renderAuth();
+  const { data:{ session } } = await sb.auth.getSession();
+  if(session && session.user){ userId=session.user.id; enterApp(); }
+  else { show("authView"); }
+}
+render();
+init();
+</script>
